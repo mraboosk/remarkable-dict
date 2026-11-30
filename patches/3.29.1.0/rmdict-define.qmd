@@ -1,0 +1,306 @@
+AFFECT [[12259112214001761982]]
+TRAVERSE [[6502786168]]
+LOCATE AFTER ALL
+INSERT {
+    property var rmdictData: null
+    property bool rmdictOpen: false
+
+    property bool rmdictReview: false
+    property bool rmdictRevealed: false
+    property bool rmdictBusy: false
+    property var rmdictCards: []
+    property int rmdictIndex: 0
+    readonly property var rmdictCard: rmdictCards[rmdictIndex] || null
+    property string rmdictMessage: ""
+    property string rmdictSaveLabel: "Save word"
+    property int rmdictRequest: 0
+
+    function rmdictDeck(save) {
+        if (rmdictBusy) return;
+        var revision = ++root.rmdictRequest;
+        root.rmdictBusy = true;
+        root.rmdictMessage = "";
+        if (!save) {
+            root.rmdictReview = true;
+            root.rmdictCards = [];
+            root.rmdictIndex = 0;
+            root.rmdictRevealed = false;
+        }
+        var req = new XMLHttpRequest();
+        req.onreadystatechange = function() {
+            if (req.readyState !== XMLHttpRequest.DONE || revision !== root.rmdictRequest) return;
+            root.rmdictBusy = false;
+            if (req.status !== 200) {
+                root.rmdictMessage = save ? "Could not save this word. Try again." : "Could not open vocabulary. Reopen it to retry.";
+                return;
+            }
+            try {
+                var data = JSON.parse(req.responseText);
+                if (save) root.rmdictSaveLabel = data.alreadySaved ? "Already saved" : "Saved";
+                else root.rmdictCards = data;
+            } catch (e) { root.rmdictMessage = "Could not read the vocabulary response."; }
+        };
+        req.open(save ? "POST" : "GET", "http://127.0.0.1:8737/vocab");
+        if (save) {
+            req.setRequestHeader("Content-Type", "application/json");
+            req.send(JSON.stringify({ q: root.rmdictData.query }));
+        } else req.send();
+    }
+
+    function rmdictDefine() {
+        ++root.rmdictRequest;
+        root.rmdictBusy = false;
+        root.rmdictReview = false;
+        root.rmdictSaveLabel = "Save word";
+        root.rmdictMessage = "";
+        var q = root.selectedText.replace(/\n/g, " ");
+        console.log("[RMDICT] define " + q);
+        root._menuReady = false;
+        root.rmdictData = { loading: true };
+        root.rmdictOpen = true;
+        var xhr = new XMLHttpRequest();
+        xhr.onreadystatechange = function() {
+            if (xhr.readyState !== XMLHttpRequest.DONE) return;
+            if (xhr.status === 0) {
+                root.rmdictData = { error: "Dictionary service is not running. Run xovi/start again." };
+                return;
+            }
+            try {
+                root.rmdictData = JSON.parse(xhr.responseText);
+            } catch (e) {
+                root.rmdictData = { error: "Unreadable dictionary answer." };
+            }
+            console.log("[RMDICT] shown " + (root.rmdictData.lemma || root.rmdictData.text || ""));
+        };
+        xhr.open("GET", "http://127.0.0.1:8737/define?q=" + encodeURIComponent(q));
+        xhr.send();
+    }
+
+    Rectangle {
+        id: rmdictPanel
+        visible: root.rmdictOpen && root.rmdictData !== null
+        z: 20
+        color: "white"
+        border.color: "black"
+        border.width: 3
+        radius: 12
+        width: Math.min(root.width - 80, 1120)
+        height: Math.min(rmdictCol.implicitHeight + 126, root.height * 0.55)
+        anchors.horizontalCenter: root.horizontalCenter
+        anchors.bottom: root.bottom
+        anchors.bottomMargin: 110
+        clip: true
+
+        Flickable {
+            id: rmdictScroll
+            anchors.fill: parent
+            anchors.leftMargin: 32
+            anchors.rightMargin: 32
+            anchors.topMargin: 24
+            anchors.bottomMargin: 96
+            clip: true
+            contentHeight: rmdictCol.implicitHeight
+            contentWidth: width
+            boundsBehavior: Flickable.StopAtBounds
+
+        Column {
+            id: rmdictCol
+            width: rmdictScroll.width
+            spacing: 8
+
+            Column {
+                width: parent.width
+                spacing: 10
+                visible: root.rmdictReview
+                Text {
+                    text: "Vocabulary" + (root.rmdictCard ? "  ·  " + (root.rmdictIndex + 1) + " / " + root.rmdictCards.length : "")
+                    font.pixelSize: 26
+                }
+                Text {
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    font.pixelSize: 38
+                    font.bold: true
+                    text: root.rmdictCard ? root.rmdictCard.word : (root.rmdictBusy ? "Opening…" : (root.rmdictMessage ? "" : "No saved words yet."))
+                }
+                Text {
+                    visible: root.rmdictRevealed && !!(root.rmdictCard && root.rmdictCard.persian)
+                    width: parent.width
+                    horizontalAlignment: Text.AlignRight
+                    font.family: "Vazirmatn"
+                    font.pixelSize: 36
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    text: root.rmdictCard && root.rmdictCard.persian ? root.rmdictCard.persian.join("، ") : ""
+                }
+                Text {
+                    visible: root.rmdictRevealed && !!(root.rmdictCard && root.rmdictCard.definition)
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    textFormat: Text.PlainText
+                    font.pixelSize: 29
+                    text: root.rmdictCard && root.rmdictCard.definition ? root.rmdictCard.definition : ""
+                }
+            }
+            Column {
+                width: parent.width
+                spacing: 8
+                visible: !root.rmdictReview
+            Text {
+                width: parent.width
+                visible: !!(root.rmdictData && root.rmdictData.persian && root.rmdictData.persian.length)
+                text: (root.rmdictData && root.rmdictData.persian) ? root.rmdictData.persian.join("، ") : ""
+                font.family: "Vazirmatn"
+                font.pixelSize: 36
+                horizontalAlignment: Text.AlignRight
+                wrapMode: Text.Wrap
+                color: "black"
+            }
+
+            Text {
+                width: parent.width
+                visible: !!(root.rmdictData && (root.rmdictData.loading || root.rmdictData.error || !root.rmdictData.found))
+                text: !root.rmdictData ? "" : (root.rmdictData.loading ? "Looking up..." : (root.rmdictData.error || root.rmdictData.text || ""))
+                font.pixelSize: 30
+                wrapMode: Text.Wrap
+                color: "black"
+            }
+
+            Repeater {
+                model: (root.rmdictData && root.rmdictData.blocks) ? root.rmdictData.blocks : []
+                delegate: Column {
+                    width: rmdictCol.width
+                    spacing: 4
+                    Text {
+                        width: parent.width
+                        text: modelData.lemma
+                        font.pixelSize: 36
+                        font.bold: true
+                        wrapMode: Text.Wrap
+                        color: "black"
+                    }
+                    Repeater {
+                        model: modelData.senses
+                        delegate: Row {
+                            width: rmdictCol.width
+                            spacing: 0
+                            Text {
+                                width: 76
+                                text: modelData.pos
+                                font.pixelSize: 28
+                                font.italic: true
+                                color: "black"
+                            }
+                            Text {
+                                width: 46
+                                text: modelData.n
+                                font.pixelSize: 28
+                                color: "black"
+                            }
+                            Text {
+                                width: rmdictCol.width - 122
+                                text: modelData.text
+                                font.pixelSize: 28
+                                wrapMode: Text.Wrap
+                                color: "black"
+                            }
+                        }
+                    }
+                }
+            }
+
+            }
+            Text {
+                width: parent.width
+                visible: root.rmdictMessage.length > 0
+                text: root.rmdictMessage
+                wrapMode: Text.Wrap
+                font.pixelSize: 25
+            }
+        }
+        }
+        Rectangle {
+            anchors.left: rmdictScroll.left
+            anchors.right: rmdictScroll.right
+            anchors.top: rmdictScroll.bottom
+            anchors.topMargin: 8
+            height: 1
+            color: "#777777"
+        }
+        Row {
+            anchors.left: rmdictScroll.left
+            anchors.right: rmdictScroll.right
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 14
+            spacing: 8
+            Repeater {
+                model: root.rmdictReview
+                    ? ["Back", "Previous", root.rmdictRevealed ? "Hide" : "Reveal", "Next", "Close"]
+                    : [root.rmdictSaveLabel, "Vocabulary", "Close"]
+                delegate: Rectangle {
+                    property string action: modelData
+                    property bool usable: action === "Close" || action === "Back" || (!root.rmdictBusy && (
+                        action === "Vocabulary" ||
+                        (action === "Save word" && root.rmdictData && root.rmdictData.found) ||
+                        (action === "Previous" && root.rmdictIndex > 0) ||
+                        (action === "Next" && root.rmdictIndex + 1 < root.rmdictCards.length) ||
+                        ((action === "Reveal" || action === "Hide") && !!root.rmdictCard)))
+                    width: (rmdictScroll.width - (root.rmdictReview ? 32 : 16)) / (root.rmdictReview ? 5 : 3)
+                    height: 58
+                    radius: 10
+                    color: "white"
+                    border.color: usable ? "black" : "#b5b5b5"
+                    Text {
+                        anchors.centerIn: parent
+                        text: parent.action
+                        font.pixelSize: Math.min(26, parent.width / 5.2)
+                        color: parent.usable ? "black" : "#666666"
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: parent.usable
+                        onClicked: {
+                            var a = parent.action;
+                            if (a === "Close" || a === "Back") {
+                                ++root.rmdictRequest;
+                                root.rmdictBusy = false;
+                                root.rmdictReview = false;
+                                root.rmdictMessage = "";
+                                if (a === "Close") root.rmdictOpen = false;
+                            } else if (a === "Save word" || a === "Vocabulary") {
+                                rmdictScroll.contentY = 0;
+                                root.rmdictDeck(a === "Save word");
+                            } else if (a === "Reveal" || a === "Hide") {
+                                root.rmdictRevealed = !root.rmdictRevealed;
+                            } else {
+                                root.rmdictIndex += a === "Next" ? 1 : -1;
+                                root.rmdictRevealed = false;
+                                rmdictScroll.contentY = 0;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+END TRAVERSE
+TRAVERSE ?#[[10742505294233132260]]
+LOCATE AFTER ALL
+INSERT {
+    ~&425121728314878811&~.~&16765000136167945189&~.~&7081261925573&~ {
+        ~&5972374&~: glyphDefine
+        ~&481641799955318521&~: ~&5971598&~.~&233696851602406&~
+        ~&6504337259&~: ~&10742505294233132260&~.~&6504337259&~
+        ~&8399601734642709923&~: ~&"15094524446771849602&~
+        ~&6504315758&~: "Define"
+        ~&254542236275632405&~: {
+            ~&6504254477&~.rmdictDefine();
+        }
+    }
+
+}
+END TRAVERSE
+END AFFECT

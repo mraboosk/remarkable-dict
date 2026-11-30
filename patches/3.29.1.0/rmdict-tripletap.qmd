@@ -1,0 +1,54 @@
+AFFECT [[17298303916558156758]]
+TRAVERSE [[254504370080162629]]
+LOCATE AFTER ALL
+INSERT {
+    property int rmdictTaps: 0
+    property point rmdictPos
+    Connections {
+        target: touchMultipleClickTimeout
+        function onTouchCountChanged() {
+            if (touchMultipleClickTimeout.touchCount > 0) {
+                touchArea.rmdictTaps = touchMultipleClickTimeout.touchCount;
+                touchArea.rmdictPos = touchMultipleClickTimeout.lastTouch;
+            }
+        }
+        function onTriggered() {
+            var n = touchArea.rmdictTaps;
+            touchArea.rmdictTaps = 0;
+            if (n === 3 && !textMode && view && view.usesPdfTextSelection && controller && tileManager) {
+                console.log("[RMDICT] triple tap");
+                view.rmdictAuto = true;
+                controller.selectGlyphWordAtPoint(tileManager.viewToScene(touchArea.rmdictPos));
+            }
+        }
+    }
+}
+END TRAVERSE
+END AFFECT
+
+AFFECT [[11806562588218124596]]
+TRAVERSE [[8397993708429497603]]
+LOCATE AFTER ALL
+INSERT {
+    property bool rmdictAuto: false
+    onRmdictAutoChanged: {
+        if (rmdictAuto) rmdictAutoTimer.restart();
+    }
+    Timer {
+        id: rmdictAutoTimer
+        interval: 2000
+        onTriggered: root.rmdictAuto = false
+    }
+    Connections {
+        target: root.controller
+        function onGlyphsSelected(areas, text, startIndex, endIndex, startHandlePos, endHandlePos) {
+            if (!root.rmdictAuto) return;
+            root.rmdictAuto = false;
+            Qt.callLater(function() {
+                if (root.pdfTextSelection && root.pdfTextSelection.rmdictDefine) root.pdfTextSelection.rmdictDefine();
+            });
+        }
+    }
+}
+END TRAVERSE
+END AFFECT
