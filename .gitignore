@@ -1,6 +1,4 @@
+build/
 dist/
 rmdict-dist.tar.gz
-service/dict.tsv
-service/persian.json
-data/.en-fa.zip
 *.bak

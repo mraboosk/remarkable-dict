@@ -124,40 +124,24 @@ INSERT {
                     font.bold: true
                     text: root.rmdictCard ? root.rmdictCard.word : (root.rmdictBusy ? "Opening…" : (root.rmdictMessage ? "" : "No saved words yet."))
                 }
-                Text {
-                    visible: root.rmdictRevealed && !!(root.rmdictCard && root.rmdictCard.persian)
-                    width: parent.width
-                    horizontalAlignment: Text.AlignRight
-                    font.family: "Vazirmatn"
-                    font.pixelSize: 36
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                    text: root.rmdictCard && root.rmdictCard.persian ? root.rmdictCard.persian.join("، ") : ""
-                }
-                Text {
-                    visible: root.rmdictRevealed && !!(root.rmdictCard && root.rmdictCard.definition)
-                    width: parent.width
-                    wrapMode: Text.Wrap
-                    textFormat: Text.PlainText
-                    font.pixelSize: 29
-                    text: root.rmdictCard && root.rmdictCard.definition ? root.rmdictCard.definition : ""
+                Repeater {
+                    model: root.rmdictRevealed && root.rmdictCard && root.rmdictCard.entries ? root.rmdictCard.entries : []
+                    delegate: Text {
+                        width: rmdictCol.width
+                        text: modelData.text
+                        font.family: modelData.font ? modelData.font : rmdictBaseText.font.family
+                        font.pixelSize: modelData.direction === "rtl" ? 36 : 29
+                        horizontalAlignment: modelData.direction === "rtl" ? Text.AlignRight : Text.AlignLeft
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        color: "black"
+                    }
                 }
             }
             Column {
                 width: parent.width
                 spacing: 8
                 visible: !root.rmdictReview
-            Text {
-                width: parent.width
-                visible: !!(root.rmdictData && root.rmdictData.persian && root.rmdictData.persian.length)
-                text: (root.rmdictData && root.rmdictData.persian) ? root.rmdictData.persian.join("، ") : ""
-                font.family: "Vazirmatn"
-                font.pixelSize: 36
-                horizontalAlignment: Text.AlignRight
-                wrapMode: Text.Wrap
-                color: "black"
-            }
-
             Text {
                 width: parent.width
                 visible: !!(root.rmdictData && (root.rmdictData.loading || root.rmdictData.error || !root.rmdictData.found))
@@ -167,24 +151,45 @@ INSERT {
                 color: "black"
             }
 
+            Text { id: rmdictBaseText; visible: false }
+
+            // One block per dictionary answer, in pack order: a translation line in the pack's
+            // font and direction, or a headword with one row per definition.
             Repeater {
-                model: (root.rmdictData && root.rmdictData.blocks) ? root.rmdictData.blocks : []
+                model: (root.rmdictData && root.rmdictData.results) ? root.rmdictData.results : []
                 delegate: Column {
+                    property var res: modelData
                     width: rmdictCol.width
                     spacing: 4
                     Text {
                         width: parent.width
-                        text: modelData.lemma
+                        visible: !!(res.terms && res.terms.length)
+                        text: res.terms ? res.terms.join(res.separator || ", ") : ""
+                        font.family: res.font ? res.font : rmdictBaseText.font.family
+                        font.pixelSize: 36
+                        horizontalAlignment: res.direction === "rtl" ? Text.AlignRight : Text.AlignLeft
+                        wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
+                        color: "black"
+                    }
+                    Text {
+                        width: parent.width
+                        visible: !!(res.senses && res.senses.length)
+                        text: res.lemma || ""
+                        font.family: res.font ? res.font : rmdictBaseText.font.family
                         font.pixelSize: 36
                         font.bold: true
+                        horizontalAlignment: res.direction === "rtl" ? Text.AlignRight : Text.AlignLeft
                         wrapMode: Text.Wrap
+                        textFormat: Text.PlainText
                         color: "black"
                     }
                     Repeater {
-                        model: modelData.senses
+                        model: res.senses ? res.senses : []
                         delegate: Row {
                             width: rmdictCol.width
                             spacing: 0
+                            layoutDirection: res.direction === "rtl" ? Qt.RightToLeft : Qt.LeftToRight
                             Text {
                                 width: 76
                                 text: modelData.pos
@@ -201,8 +206,11 @@ INSERT {
                             Text {
                                 width: rmdictCol.width - 122
                                 text: modelData.text
+                                font.family: res.font ? res.font : rmdictBaseText.font.family
                                 font.pixelSize: 28
+                                horizontalAlignment: res.direction === "rtl" ? Text.AlignRight : Text.AlignLeft
                                 wrapMode: Text.Wrap
+                                textFormat: Text.PlainText
                                 color: "black"
                             }
                         }

@@ -12,13 +12,65 @@ import (
 	"sync"
 )
 
+// A card keeps what each dictionary said when the word was saved.
+type cardEntry struct {
+	Dict      string `json:"dict"`
+	Direction string `json:"direction"`
+	Font      string `json:"font,omitempty"`
+	Text      string `json:"text"`
+}
+
 type vocabCard struct {
-	Word       string   `json:"word"`
+	Word    string      `json:"word"`
+	Entries []cardEntry `json:"entries"`
+	// Cards saved by version 1 (before dictionary packs).
 	Persian    []string `json:"persian,omitempty"`
 	Definition string   `json:"definition,omitempty"`
 }
 
-func vocabHandler(path string) http.HandlerFunc {
+func cardFrom(res map[string]any) vocabCard {
+	card := vocabCard{}
+	card.Word, _ = res["lemma"].(string)
+	results, _ := res["results"].([]Result)
+	used := map[string]bool{}
+	for _, r := range results {
+		if used[r.Dict] { // the first answer of each dictionary
+			continue
+		}
+		used[r.Dict] = true
+		e := cardEntry{Dict: r.Dict, Direction: r.Direction, Font: r.Font}
+		if len(r.Terms) > 0 {
+			e.Text = strings.Join(r.Terms, r.Separator)
+		} else {
+			var lines []string
+			for _, s := range r.Senses {
+				if len(lines) == 3 {
+					break
+				}
+				lines = append(lines, strings.TrimSpace(s.Pos+" "+s.Text))
+			}
+			e.Text = strings.Join(lines, "\n")
+		}
+		card.Entries = append(card.Entries, e)
+	}
+	return card
+}
+
+// upgrade turns a version 1 card into the entries form.
+func upgrade(c vocabCard) vocabCard {
+	if len(c.Entries) == 0 {
+		if len(c.Persian) > 0 {
+			c.Entries = append(c.Entries, cardEntry{Dict: "en-fa", Direction: "rtl", Font: "Vazirmatn", Text: strings.Join(c.Persian, "، ")})
+		}
+		if c.Definition != "" {
+			c.Entries = append(c.Entries, cardEntry{Dict: "wordnet", Direction: "ltr", Text: c.Definition})
+		}
+	}
+	c.Persian, c.Definition = nil, ""
+	return c
+}
+
+func vocabHandler(packs []*Pack, path string) http.HandlerFunc {
 	var mu sync.Mutex
 	return func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != "GET" && r.Method != "POST" {
@@ -41,25 +93,12 @@ func vocabHandler(path string) http.HandlerFunc {
 				http.Error(w, "Invalid word", 400)
 				return
 			}
-			res := withPersian(input.Query, define(input.Query))
+			res := define(packs, input.Query)
 			if res["found"] != true {
 				http.Error(w, "No definition to save", 422)
 				return
 			}
-			card.Word, _ = res["lemma"].(string)
-			card.Persian, _ = res["persian"].([]string)
-			if blocks, ok := res["blocks"].([]map[string]any); ok && len(blocks) > 0 {
-				if senses, ok := blocks[0]["senses"].([]map[string]string); ok {
-					lines := []string{}
-					for _, s := range senses {
-						if len(lines) == 3 {
-							break
-						}
-						lines = append(lines, strings.TrimSpace(s["pos"]+" "+s["text"]))
-					}
-					card.Definition = strings.Join(lines, "\n")
-				}
-			}
+			card = cardFrom(res)
 		}
 		mu.Lock()
 		defer mu.Unlock()
@@ -76,10 +115,13 @@ func vocabHandler(path string) http.HandlerFunc {
 		if cards == nil {
 			cards = []vocabCard{}
 		}
+		for i := range cards {
+			cards[i] = upgrade(cards[i])
+		}
 		if r.Method == "POST" {
 			exists := false
 			for _, old := range cards {
-				if normalize(old.Word) == normalize(card.Word) {
+				if strings.EqualFold(old.Word, card.Word) {
 					exists = true
 					break
 				}
