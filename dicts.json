@@ -1,0 +1,40 @@
+{
+  "_comment": "Dictionaries built by `make`, in display order (low 'order' first). Add an entry to plug in another one; see README, 'Adding a dictionary'.",
+  "dictionaries": [
+    {
+      "id": "en-fa",
+      "name": "English → Persian",
+      "from": "en",
+      "to": "fa",
+      "kind": "translation",
+      "order": 10,
+      "direction": "rtl",
+      "font": "Vazirmatn",
+      "separator": "، ",
+      "maxTerms": 4,
+      "builder": "stardict",
+      "source": "https://github.com/DanielGregorini/koreader-dicts/releases/latest/download/en-fa.zip",
+      "termFilter": "[\\u0600-\\u06FF]",
+      "extra": "packs/en-fa/extra.tsv",
+      "license": "CC BY-SA 4.0",
+      "attribution": "koreader-dicts en-fa (https://danielgregorini.github.io/koreader-dicts/en/en-fa/), built from English Wiktionary via kaikki.org (wiktextract). Extra glosses in packs/en-fa/extra.tsv.",
+      "fonts": [
+        "https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-Regular.ttf",
+        "https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/fonts/ttf/Vazirmatn-Bold.ttf",
+        "https://raw.githubusercontent.com/rastikerdar/vazirmatn/master/OFL.txt#Vazirmatn-OFL.txt"
+      ]
+    },
+    {
+      "id": "wordnet",
+      "name": "WordNet 3.0",
+      "from": "en",
+      "to": "en",
+      "kind": "definition",
+      "order": 20,
+      "builder": "wordnet",
+      "license": "WordNet 3.0 license",
+      "attribution": "Princeton University WordNet 3.0 (https://wordnet.princeton.edu/), via NLTK.",
+      "sharedAliases": true
+    }
+  ]
+}
